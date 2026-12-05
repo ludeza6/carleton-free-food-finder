@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Geist, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import "./globals.css";
 
@@ -56,6 +56,9 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+const radarSans = Space_Grotesk({ subsets: ["latin"], display: "swap", variable: "--font-radar-sans" });
+const radarMono = JetBrains_Mono({ subsets: ["latin"], display: "swap", variable: "--font-radar-mono" });
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -63,7 +66,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.className} antialiased`}>
+      <body className={`${geistSans.className} ${radarSans.variable} ${radarMono.variable} antialiased`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

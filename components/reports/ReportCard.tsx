@@ -1,273 +1,91 @@
 "use client";
 
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { MapPin, ThumbsDown, ThumbsUp } from "pixelarticons/react";
+import { calculateSurvivalScore } from "@/lib/reports/survival-score";
+import type { FoodReport } from "@/types/report";
+import { cleanFeedText, getFoodSprite, SpriteSlot } from "@/components/radar/PixelFoodSprites";
 
-import {
-  useState,
-} from "react";
-import { FoodReport } from "@/types/report";
-import {
-  calculateSurvivalScore,
-} from "@/lib/reports/survival-score";
+const subscribe = (listener: () => void) => {
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+};
+const fresh = () => false;
 
-function quantityLabel(
-  quantity: FoodReport["quantity"],
-) {
-  switch (quantity) {
-    case "lots":
-      return "Lots available";
-
-    case "some":
-      return "Some available";
-
-    case "almost_gone":
-      return "Almost gone";
-  }
-}
-
-function quantityClasses(
-  quantity: FoodReport["quantity"],
-) {
-  switch (quantity) {
-    case "lots":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
-
-    case "some":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-300";
-
-    case "almost_gone":
-      return "border-red-500/30 bg-red-500/10 text-red-300";
-  }
-}
-
-function survivalLabel(score: number) {
-  if (score >= 70) {
-    return "Very likely still there";
-  }
-
-  if (score >= 40) {
-    return "May still be there";
-  }
-
-  return "Probably running out";
-}
-
-function survivalClasses(score: number) {
-  if (score >= 70) {
-    return "text-emerald-300";
-  }
-
-  if (score >= 40) {
-    return "text-amber-300";
-  }
-
-  return "text-red-300";
-}
-
-function formatReportTime(
-  dateString: string,
-) {
-  return new Intl.DateTimeFormat(
-    "en-CA",
-    {
-      timeZone: "America/Toronto",
-      hour: "numeric",
-      minute: "2-digit",
-    },
-  ).format(new Date(dateString));
-}
-
-export default function ReportCard({
-  report: currentReport,
-  now,
-}: {
-  report: FoodReport;
-  now: number;
+export default function ReportCard({ report, now, index = 0, onGone }: {
+  report: FoodReport; now: number; index?: number; onGone?: (report: FoodReport) => void;
 }) {
   const router = useRouter();
-  const [voteError, setVoteError] = useState(false);
+  const voteKey = `cf3-report-vote-${report.id}`;
+  const savedVote = useSyncExternalStore(subscribe, () => {
+    try { return localStorage.getItem(voteKey) === "true"; } catch { return false; }
+  }, fresh);
+  const [updated, setUpdated] = useState<FoodReport | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(false);
+  const [burst, setBurst] = useState<"still_here" | "gone" | null>(null);
+  const current = updated && updated.still_here_count + updated.gone_count >
+    report.still_here_count + report.gone_count ? updated : report;
+  const gone = current.status === "gone";
+  const score = gone ? 0 : calculateSurvivalScore(current, now).score;
+  const age = Math.max(0, Math.floor((now - Date.parse(current.created_at)) / 60_000));
+  const relative = age < 1 ? "Just now" : age < 60 ? `${age}m ago` : `${Math.floor(age / 60)}h ago`;
 
-  const [
-    submitting,
-    setSubmitting,
-  ] = useState(false);
-
-  const [voted, setVoted] = useState(() => {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return (
-    localStorage.getItem(
-      `cf3-report-vote-${currentReport.id}`,
-    ) === "true"
-  );
-});
-
-  const survival =
-    calculateSurvivalScore(
-      currentReport, now,
-    );
-
-  async function confirmFood(
-    vote:
-      | "still_here"
-      | "gone",
-  ) {
-    if (submitting || voted) {
-      return;
-    }
-
+  async function vote(choice: "still_here" | "gone") {
+    if (submitting || updated || savedVote || gone) return;
     setSubmitting(true);
-    setVoteError(false);
+    setError(false);
     try {
-      const response = await fetch(`/api/reports/${currentReport.id}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote }),
+      const response = await fetch(`/api/reports/${report.id}/confirm`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vote: choice }),
       });
       if (!response.ok) {
-        if (response.status === 404 || response.status === 409) router.refresh();
-        throw new Error("Could not confirm report");
+        if (response.status === 409 || response.status === 404) router.refresh();
+        throw new Error("Vote failed");
       }
-      setVoted(true);
+      const next = await response.json() as FoodReport;
+      setUpdated(next);
+      setBurst(choice);
+      try { localStorage.setItem(voteKey, "true"); } catch { /* In-memory vote still applies. */ }
+      if (next.status === "gone") onGone?.(next);
       router.refresh();
-      localStorage.setItem(`cf3-report-vote-${currentReport.id}`, "true");
     } catch {
-      setVoteError(true);
+      setError(true);
     } finally {
       setSubmitting(false);
     }
   }
 
-  return (
-    <article className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition hover:border-zinc-700">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <span
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${quantityClasses(
-                currentReport.quantity,
-              )}`}
-            >
-              {quantityLabel(
-                currentReport.quantity,
-              )}
-            </span>
-
-            <span className="rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-400">
-              Community report
-            </span>
-          </div>
-
-          <h3 className="text-xl font-semibold text-zinc-100">
-            {
-              currentReport.food_type
-            }
-          </h3>
-
-          <p className="mt-2 text-sm text-zinc-400">
-            {
-              currentReport.building
-            }
-
-            {currentReport.room &&
-              ` · Room ${currentReport.room}`}
-          </p>
-        </div>
-
-        <p className="text-xs text-zinc-500">
-          Reported{" "}
-          {formatReportTime(
-            currentReport.created_at,
-          )}
-        </p>
-      </div>
-
-      {currentReport.notes && (
-        <p className="mt-4 text-sm leading-6 text-zinc-400">
-          {currentReport.notes}
-        </p>
-      )}
-
-      <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
-              Food Survival Score
-            </p>
-
-            <p
-              className={`mt-1 text-2xl font-bold ${survivalClasses(
-                survival.score,
-              )}`}
-            >
-              {survival.score}%
-            </p>
-          </div>
-
-          <p className="text-right text-sm text-zinc-400">
-            {survivalLabel(
-              survival.score,
-            )}
-          </p>
-        </div>
-
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-red-500 transition-all"
-            style={{
-              width: `${survival.score}%`,
-            }}
-          />
-        </div>
-      </div>
-
-      <div className="mt-5 flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={
-            submitting ||
-            voted
-          }
-          onClick={() =>
-            confirmFood(
-              "still_here",
-            )
-          }
-          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Still here ·{" "}
-          {
-            currentReport.still_here_count
-          }
-        </button>
-
-        <button
-          type="button"
-          disabled={
-            submitting ||
-            voted
-          }
-          onClick={() =>
-            confirmFood("gone")
-          }
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Gone ·{" "}
-          {
-            currentReport.gone_count
-          }
-        </button>
-      </div>
-
-      {voteError && !voted && <p role="alert" className="mt-3 text-sm text-red-300">Could not confirm this report. Try again.</p>}
-      {voted && (
-        <p className="mt-3 text-xs text-zinc-500">
-          Thanks for confirming
-          this report.
-        </p>
-      )}
-    </article>
-  );
+  return <motion.article className={`radar-row event-card sighting-row${gone ? " is-gone" : ""}`}
+    initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+    transition={{ type: "spring", stiffness: 420, damping: 32, delay: Math.min(index, 10) * 0.03 }}>
+    <SpriteSlot kind={getFoodSprite(current.food_type, current.notes)} />
+    <div className="radar-row-info">
+      <div className="radar-tags"><span className={gone ? "" : "tag-live"}>[ {gone ? "Gone" : `Live / ${relative}`} ]</span></div>
+      <h3>{cleanFeedText(current.food_type) || "Food sighting"}</h3>
+      <p className="radar-row-meta"><MapPin width={15} height={15} aria-hidden="true" />{cleanFeedText(current.building)}{current.room && ` / ${cleanFeedText(current.room)}`}</p>
+      {current.notes && <p className="radar-row-description" title={cleanFeedText(current.notes)}>{cleanFeedText(current.notes)}</p>}
+    </div>
+    <div className="radar-row-actions">
+      {!gone && <div className="radar-votes">
+        {(["still_here", "gone"] as const).map((choice) => {
+          const positive = choice === "still_here";
+          const count = positive ? current.still_here_count : current.gone_count;
+          return <motion.button className="radar-control radar-vote" type="button" key={choice} whileTap={{ scale: 0.94 }}
+            disabled={submitting || !!updated || savedVote} onClick={() => vote(choice)}>
+            {positive ? <ThumbsUp width={15} height={15} aria-hidden="true" /> : <ThumbsDown width={15} height={15} aria-hidden="true" />}{positive ? "Still there" : "All gone"}
+            <span className="vote-count"><AnimatePresence initial={false} mode="popLayout">
+              <motion.span key={count} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }}>{count}</motion.span>
+            </AnimatePresence></span>
+            {burst === choice && <span className="pixel-burst" aria-hidden="true"><i /><i /><i /><i /></span>}
+          </motion.button>;
+        })}
+      </div>}
+      <div className="radar-level"><span>Food remaining</span><span>{score}%</span></div>
+      <div className="radar-meter" role="meter" aria-label="Estimated food remaining" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}><span style={{ width: `${score}%` }} /></div>
+      {error && <p className="radar-error" role="alert">Vote failed. Try again.</p>}
+    </div>
+  </motion.article>;
 }

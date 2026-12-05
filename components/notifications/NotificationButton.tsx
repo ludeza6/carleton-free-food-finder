@@ -1,70 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
+import { Bell } from "pixelarticons/react";
 
-type NotificationState =
-  | "unsupported"
-  | "default"
-  | "granted"
-  | "denied";
+const eventName = "cf3-notification-permission";
+const snapshot = () => typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 
-function getInitialPermission(): NotificationState {
-  if (typeof window === "undefined") {
-    return "default";
-  }
-
-  if (!("Notification" in window)) {
-    return "unsupported";
-  }
-
-  return Notification.permission as NotificationState;
+function subscribe(callback: () => void) {
+  window.addEventListener(eventName, callback);
+  window.addEventListener("focus", callback);
+  return () => {
+    window.removeEventListener(eventName, callback);
+    window.removeEventListener("focus", callback);
+  };
 }
 
-export default function NotificationButton() {
-  const [permission, setPermission] =
-    useState<NotificationState>(getInitialPermission);
+export default function NotificationButton({ compact = false }: { compact?: boolean }) {
+  const permission = useSyncExternalStore(subscribe, snapshot, () => "default");
+  const label = permission === "granted" ? "Alerts enabled" : permission === "denied"
+    ? "Alerts blocked by browser" : permission === "unsupported" ? "Alerts unavailable" : "Enable alerts";
 
-  async function enableNotifications() {
-    if (!("Notification" in window)) {
-      return;
-    }
-
-    const result = await Notification.requestPermission();
-
-    setPermission(result as NotificationState);
-  }
-
-  if (permission === "unsupported") {
-    return (
-      <p className="text-sm opacity-70">
-        Browser notifications are not supported.
-      </p>
-    );
-  }
-
-  if (permission === "granted") {
-    return (
-      <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-300">
-        Notifications enabled
-      </p>
-    );
-  }
-
-  if (permission === "denied") {
-    return (
-      <p className="text-sm opacity-70">
-        Notifications are blocked in your browser.
-      </p>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={enableNotifications}
-      className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
-    >
-      Enable notifications
-    </button>
-  );
+  return <button type="button" className="radar-control radar-alert" title={label} aria-label={label}
+    disabled={permission !== "default"}
+    onClick={async () => {
+      if (typeof Notification === "undefined") return;
+      try { await Notification.requestPermission(); } catch { /* The browser may decline the request. */ }
+      window.dispatchEvent(new Event(eventName));
+    }}>
+    <Bell width={18} height={18} aria-hidden="true" />{compact ? "Alerts" : label}
+  </button>;
 }

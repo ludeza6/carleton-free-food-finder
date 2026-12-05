@@ -1,248 +1,84 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Close, Plus } from "pixelarticons/react";
+import { FOOD_SPRITES, SpriteSlot, type FoodSprite } from "@/components/radar/PixelFoodSprites";
 
-const inputClasses =
-  "w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-red-500";
+const buildings = ["Nideyin\u00e0n", "Teraanga Commons", "Minto Centre", "Canal Building", "Nicol Building", "Azrieli Pavilion", "Loeb Building", "Herzberg Laboratories"];
 
-export default function ReportForm() {
-  const [
-    building,
-    setBuilding,
-  ] = useState("");
+export default function ReportForm({ onClose, onSubmitted }: {
+  onClose?: () => void;
+  onSubmitted?: () => void;
+}) {
+  const [kind, setKind] = useState<FoodSprite | null>(null);
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const router = useRouter();
 
-  const [room, setRoom] =
-    useState("");
-
-  const [
-    foodType,
-    setFoodType,
-  ] = useState("");
-
-  const [
-    quantity,
-    setQuantity,
-  ] = useState("some");
-
-  const [website, setWebsite] = useState("");
-
-  const [notes, setNotes] =
-    useState("");
-
-  const [
-    message,
-    setMessage,
-  ] = useState("");
-
-  const [
-    submitting,
-    setSubmitting,
-  ] = useState(false);
-
-  async function handleSubmit(
-    event: React.FormEvent,
-  ) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    setSubmitting(true);
-    setMessage("");
-
-    const response = await fetch(
-      "/api/reports",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          building,
-          room,
-          food_type:
-            foodType,
-          quantity,
-          notes,
-          website,
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      setMessage(body?.error || "Could not submit report.");
-
-      setSubmitting(false);
+    if (submitting) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const food = String(data.get("food_type") ?? "").trim() ||
+      FOOD_SPRITES.find(([id]) => id === kind)?.[1];
+    if (!food) {
+      setMessage("Pick a food category or enter a food name.");
       return;
     }
 
-    setBuilding("");
-    setRoom("");
-    setFoodType("");
-    setQuantity("some");
-    setNotes("");
-
-    setMessage(
-      "Report submitted.",
-    );
-
-    setSubmitting(false);
-
-    window.location.reload();
+    setSubmitting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...Object.fromEntries(data), food_type: food }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        setMessage(body?.error ?? "Could not submit sighting.");
+        return;
+      }
+      form.reset();
+      setKind(null);
+      setMessage("Sighting posted.");
+      onSubmitted?.();
+      router.refresh();
+    } catch {
+      setMessage("Could not connect. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 lg:sticky lg:top-6"
-    >
-      <div hidden aria-hidden="true">
-        <label>
-          Website
-          <input name="website" value={website} onChange={(event) => setWebsite(event.target.value)} tabIndex={-1} autoComplete="off" />
-        </label>
+  return <form className="radar-form" onSubmit={submit}>
+    <div className="radar-form-head"><h2>Drop a sighting</h2>
+      {onClose && <button type="button" className="radar-control" aria-label="Close sighting drawer" onClick={onClose}><Close width={20} height={20} aria-hidden="true" /></button>}
+    </div>
+    <label hidden aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
+    <fieldset disabled={submitting}>
+      <legend>Food category</legend>
+      <div className="radar-picker">
+        {FOOD_SPRITES.map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>
+          <SpriteSlot kind={id} /><span>{label}</span>
+        </button>)}
       </div>
-      <div className="mb-5">
-        <h3 className="text-lg font-semibold text-zinc-100">
-          Spot free food?
-        </h3>
-
-        <p className="mt-1 text-sm leading-5 text-zinc-500">
-          Share it with other
-          Carleton students.
-        </p>
+      <div className="radar-fields">
+        <label>Building<input name="building" list="campus-buildings" placeholder="e.g. Nicol Building" required minLength={2} maxLength={120} /></label>
+        <datalist id="campus-buildings">{buildings.map((building) => <option key={building} value={building} />)}</datalist>
+        <label>Room <small>optional</small><input name="room" placeholder="e.g. 3020" maxLength={80} /></label>
+        <label>Food name <small>optional with category</small><input name="food_type" placeholder="e.g. Margherita pizza" maxLength={120} /></label>
+        <label>Amount left<select name="quantity" defaultValue="some">
+          <option value="lots">Lots available</option><option value="some">Some available</option><option value="almost_gone">Almost gone</option>
+        </select></label>
+        <label className="radar-wide">Notes <small>optional</small><textarea name="notes" rows={2} maxLength={1000} placeholder="e.g. On the table by the elevators" /></label>
       </div>
-
-      <div className="space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-            Building
-          </span>
-
-          <input
-            value={building}
-            onChange={(e) =>
-              setBuilding(
-                e.target.value,
-              )
-            }
-            placeholder="e.g. Nicol Building"
-            required
-            className={
-              inputClasses
-            }
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-            Room
-          </span>
-
-          <input
-            value={room}
-            onChange={(e) =>
-              setRoom(
-                e.target.value,
-              )
-            }
-            placeholder="Optional"
-            className={
-              inputClasses
-            }
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-            Food
-          </span>
-
-          <input
-            value={foodType}
-            onChange={(e) =>
-              setFoodType(
-                e.target.value,
-              )
-            }
-            placeholder="e.g. Pizza"
-            required
-            className={
-              inputClasses
-            }
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-            How much is left?
-          </span>
-
-          <select
-            value={quantity}
-            onChange={(e) =>
-              setQuantity(
-                e.target.value,
-              )
-            }
-            className={
-              inputClasses
-            }
-          >
-            <option value="lots">
-              Lots available
-            </option>
-
-            <option value="some">
-              Some available
-            </option>
-
-            <option value="almost_gone">
-              Almost gone
-            </option>
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-            Notes
-          </span>
-
-          <textarea
-            value={notes}
-            onChange={(e) =>
-              setNotes(
-                e.target.value,
-              )
-            }
-            placeholder="Anything helpful: where it is, what kind of food, how many boxes..."
-            rows={4}
-            className={
-              inputClasses
-            }
-          />
-        </label>
+      <div className="radar-form-submit">
+        <button type="submit" className="radar-action"><Plus width={18} height={18} aria-hidden="true" />{submitting ? "Posting..." : "Post sighting"}</button>
+        {message && <p role="status">{message}</p>}
       </div>
-
-      <button
-        type="submit"
-        disabled={submitting}
-        className="mt-5 w-full rounded-xl bg-red-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {submitting
-          ? "Submitting..."
-          : "Report free food"}
-      </button>
-
-      {message && (
-        <p className="mt-3 text-sm text-zinc-400">
-          {message}
-        </p>
-      )}
-
-      <p className="mt-4 text-xs leading-5 text-zinc-600">
-        Reports expire automatically
-        so the feed stays current.
-      </p>
-    </form>
-  );
+    </fieldset>
+  </form>;
 }

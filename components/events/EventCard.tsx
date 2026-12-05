@@ -1,146 +1,35 @@
+import { ArrowRight, Clock, MapPin } from "pixelarticons/react";
 import { eventStatus } from "@/lib/event-time";
-import { FoodEvent } from "@/types/event";
+import type { FoodEvent } from "@/types/event";
+import { cleanFeedText, getFoodSprite, SpriteSlot } from "@/components/radar/PixelFoodSprites";
 
-type EventCardProps = {
-  event: FoodEvent;
-  now: number;
-};
+const ottawaTime = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Toronto", weekday: "short", month: "short", day: "numeric",
+  hour: "numeric", minute: "2-digit",
+});
 
-function formatOttawaTime(dateString: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Toronto",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(dateString));
-}
-
-function statusLabel(status: string) {
-  if (status === "HAPPENING_NOW") {
-    return "Happening now";
-  }
-
-  if (status === "UPCOMING") {
-    return "Upcoming";
-  }
-
-  return "Ended";
-}
-
-function statusClasses(status: string) {
-  if (status === "HAPPENING_NOW") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
-  }
-
-  if (status === "UPCOMING") {
-    return "border-blue-500/30 bg-blue-500/10 text-blue-300";
-  }
-
-  return "border-zinc-700 bg-zinc-800 text-zinc-400";
-}
-
-function truncateDescription(
-  description: string,
-  maxLength = 220,
-) {
-  if (description.length <= maxLength) {
-    return description;
-  }
-
-  return `${description.slice(0, maxLength).trim()}…`;
-}
-
-export default function EventCard({
-  event,
-  now,
-}: EventCardProps) {
+export default function EventCard({ event, now }: { event: FoodEvent; now: number }) {
   const status = eventStatus(event.start_time, event.end_time, now);
-
-  return (
-    <article className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 shadow-sm transition hover:border-zinc-700 hover:bg-zinc-900">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusClasses(
-                status,
-              )}`}
-            >
-              {statusLabel(status)}
-            </span>
-
-            {event.food_type && (
-              <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300">
-                {event.food_type}
-              </span>
-            )}
-
-            {event.registration_required && (
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300">
-                Registration required
-              </span>
-            )}
-          </div>
-
-          <h3 className="text-xl font-semibold leading-snug text-zinc-100">
-            {event.title}
-          </h3>
-
-          <p className="mt-2 text-sm text-zinc-400">
-            {event.building}
-            {event.room &&
-              ` · Room ${event.room}`}
-          </p>
-        </div>
-
-        <div className="shrink-0 text-sm text-zinc-400 sm:text-right">
-          <p>
-            {formatOttawaTime(
-              event.start_time,
-            )}
-          </p>
-
-          {event.end_time && (
-            <p className="mt-1 text-xs text-zinc-500">
-              until{" "}
-              {formatOttawaTime(
-                event.end_time,
-              )}
-            </p>
-          )}
-        </div>
+  const label = status === "UPCOMING" ? "Upcoming" : status === "HAPPENING_NOW" ? "Happening now" : "Ended";
+  const description = event.description && cleanFeedText(event.description);
+  return <article className={`radar-row event-card scheduled-row${status === "ENDED" ? " is-ended" : ""}`}>
+    <SpriteSlot kind={getFoodSprite(event.title, event.description, event.food_type)} />
+    <div className="radar-row-info">
+      <div className="radar-tags"><span className={status === "ENDED" ? "" : "tag-scheduled"}>[ {label} ]</span>
+        {event.food_type && <span>[ {cleanFeedText(event.food_type)} ]</span>}
+        {event.registration_required && <span>[ RSVP req ]</span>}
       </div>
-
-      {event.description && (
-        <p className="mt-4 max-w-3xl text-sm leading-6 text-zinc-400">
-          {truncateDescription(
-            event.description,
-          )}
-        </p>
-      )}
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
-        {event.source_name ? (
-          <p className="text-xs text-zinc-500">
-            Source: {event.source_name}
-          </p>
-        ) : (
-          <span />
-        )}
-
-        {event.source_url && (
-          <a
-            href={event.source_url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm font-medium text-red-400 transition hover:text-red-300"
-          >
-            {event.registration_required ? "Registration details →" : "View source →"}
-          </a>
-        )}
-      </div>
-    </article>
-  );
+      <h3>{cleanFeedText(event.title) || "Campus event"}</h3>
+      <p className="radar-row-meta"><MapPin width={15} height={15} aria-hidden="true" />{cleanFeedText(event.building)}{event.room && ` / ${cleanFeedText(event.room)}`}</p>
+      <p className="radar-row-meta"><Clock width={15} height={15} aria-hidden="true" /><span>{ottawaTime.format(new Date(event.start_time))}
+        {event.end_time && ` to ${ottawaTime.format(new Date(event.end_time))}`}</span></p>
+      {description && <p className="radar-row-description" title={description}>{description}</p>}
+    </div>
+    <div className="radar-row-actions radar-event-link">
+      {event.source_url && <a className="radar-control" href={event.source_url} target="_blank" rel="noreferrer">
+        {event.registration_required ? "RSVP details" : "Event details"} <ArrowRight width={16} height={16} aria-hidden="true" />
+      </a>}
+      {event.source_name && <p>Source: {cleanFeedText(event.source_name)}</p>}
+    </div>
+  </article>;
 }
