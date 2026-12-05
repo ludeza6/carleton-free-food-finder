@@ -1,4 +1,5 @@
 import type { CollectedEvent, EventSource } from "../../types";
+import { normalizeEventTitle } from "../../deduplication";
 
 type FeedSource = {
   url: string;
@@ -118,7 +119,7 @@ async function fetchFeed(
     const { building, room } = parseLocation(event.location);
 
     return {
-      title: event.title,
+      title: normalizeEventTitle(event.title, feed.sourceName),
       description: event.description || null,
       startTime: event.start,
       endTime: event.end || null,

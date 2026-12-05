@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { prepareFoodEvents } from "../../lib/food-events";
+import type { FoodEvent } from "../../types/event";
 import { test } from "node:test";
 import fixture from "./fixtures/engineering-calendar.json";
 import { createEngineeringDesignSource, ENGINEERING_CALENDAR_URL, parseEngineeringCalendarEvent, parseEngineeringDescription, parseTorontoDateTime } from "./sources/engineering-design";
@@ -73,12 +75,42 @@ test("partial detail failure retains healthy events", async (t) => {
   assert.deepEqual(await source.collect(), [{ ...parsed, description: "Treats" }]);
 });
 
+test("legacy mentorship rows display once with the decoded title and specific venue", () => {
+  const current: FoodEvent = {
+    id: 1, title: "WiE&amp;IT Winter Mentorship Night", description: null,
+    start_time: "2027-01-20T18:00:00-05:00", end_time: null,
+    building: "Teraanga Commons", room: null, latitude: null, longitude: null,
+    food_type: "Dinner", is_free: true, registration_required: false,
+    source_name: "Carleton Current Students", source_url: "https://students.carleton.ca/events/mentorship/",
+    confidence: 1,
+  };
+  const engineering: FoodEvent = {
+    ...current,
+    id: 2, title: "WiE&IT Winter Mentorship Night", building: "Carleton University",
+    start_time: "2027-01-20T23:00:00Z", source_name: "Carleton Faculty of Engineering and Design",
+    source_url: "https://carleton.ca/engineering-design/mentorship/",
+  };
+  const expected = [{ ...current, title: engineering.title }];
+  assert.deepEqual(prepareFoodEvents([current, engineering]), expected);
+  assert.deepEqual(prepareFoodEvents([engineering, current]), expected);
+  assert.deepEqual(prepareFoodEvents([current]), expected);
+  for (const change of [
+    { building: "Mackenzie" },
+    { start_time: "2027-01-21T23:00:00Z" },
+    { source_name: "Bluesky @campus.example" },
+    { title: "Another Mentorship Night" },
+  ]) {
+    assert.equal(prepareFoodEvents([current, { ...engineering, ...change }]).length, 2);
+  }
+});
+
 test("cross-source matching works for prior stored events and keeps distinct occurrences", () => {
   const prior = { ...parsed, sourceName: "Carleton Current Students", sourceUrl: "https://students.carleton.ca/events/pride/", startTime: "2026-10-14T11:30:00-04:00", title: " FED PRIDE: Meet and Treat " };
   assert.equal(isCrossSourceDuplicate(prior, parsed), true);
   assert.deepEqual(deduplicateCarletonEvents([prior, parsed]), [prior]);
   for (const room of [null, "Other", "TBD"]) {
-    assert.equal(isCrossSourceDuplicate(prior, { ...parsed, room }), true);
+    const alternateRoom = { ...parsed, room };
+    assert.equal(isCrossSourceDuplicate(prior, alternateRoom), true);
   }
   for (const change of [{ building: null }, { startTime: "2026-10-15T15:30:00Z" }, { startTime: "2026-10-14T11:30:00" }, { sourceName: prior.sourceName }]) {
     assert.equal(isCrossSourceDuplicate(prior, { ...parsed, ...change }), false);

@@ -1,4 +1,5 @@
 import type { CollectedEvent } from "./types";
+import { renderedHtmlToText } from "./html-text";
 
 // Exact URLs match the database uniqueness constraint. Preserve the existing
 // last-source-wins policy in configured source order, not completion order.
@@ -12,6 +13,20 @@ export function deduplicateEventsBySourceUrl(
 
 function normalizeText(value: string) {
   return value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+type EventIdentity = Pick<CollectedEvent, "title" | "startTime" | "building" | "sourceName">;
+
+export function normalizeEventTitle(title: string, sourceName: string | null): string {
+  // These calendar feeds provide entity-encoded titles. Stored rows can predate decoding.
+  return sourceName === "Carleton Current Students" ||
+    sourceName === "Carleton Varsity" || sourceName === "Carleton Academics"
+    ? renderedHtmlToText(title.replace(/</g, "&lt;"))
+    : title;
+}
+
+export function hasCampusOnlyLocation(building: string | null): boolean {
+  return normalizeText(building ?? "") === "carleton university";
 }
 
 // Shared cross-source identity component; source checks are applied separately.
@@ -36,14 +51,23 @@ export function createEventFingerprint(
   ]);
 }
 
-// Deliberately conservative: no fuzzy title/location matching or unzoned dates.
-export function isCrossSourceDuplicate(a: CollectedEvent, b: CollectedEvent): boolean {
-  return a.sourceName !== b.sourceName &&
+export function isCrossSourceDuplicate(a: EventIdentity, b: EventIdentity): boolean {
+  const comparable = a.sourceName !== b.sourceName &&
     [a, b].every((event) => event.sourceName.startsWith("Carleton ") || event.sourceName.startsWith("Bluesky @")) &&
     Boolean(a.building?.trim() && b.building?.trim()) &&
     [a, b].every((event) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(event.startTime) &&
-      Number.isFinite(Date.parse(event.startTime))) &&
-    createEventFingerprint(a) === createEventFingerprint(b);
+      Number.isFinite(Date.parse(event.startTime)));
+  if (!comparable) return false;
+
+  // Official calendars sometimes give only the campus while another names the building.
+  const campusOnly = a.sourceName.startsWith("Carleton ") && b.sourceName.startsWith("Carleton ") &&
+    (hasCampusOnlyLocation(a.building) || hasCampusOnlyLocation(b.building));
+  const fingerprint = (event: EventIdentity) => createEventFingerprint({
+    ...event,
+    title: normalizeEventTitle(event.title, event.sourceName),
+    building: campusOnly ? null : event.building,
+  });
+  return fingerprint(a) === fingerprint(b);
 }
 
 export function deduplicateCarletonEvents(events: readonly CollectedEvent[]): CollectedEvent[] {

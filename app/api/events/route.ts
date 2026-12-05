@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { prepareFoodEvents } from "@/lib/food-events";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -40,5 +41,5 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json(events);
+  return NextResponse.json(prepareFoodEvents(events ?? []));
 }

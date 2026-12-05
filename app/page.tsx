@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { prepareFoodEvents } from "@/lib/food-events";
 import { FoodEvent } from "@/types/event";
 import { Suspense } from "react";
 import EventList from "@/components/events/EventList";
@@ -50,9 +51,7 @@ async function FoodEvents() {
     );
   }
 
-  const foodEvents = (events ?? []) as FoodEvent[];
-
-  return <EventList events={foodEvents} />;
+  return <EventList events={prepareFoodEvents((events ?? []) as FoodEvent[])} />;
 }
 
 async function CommunityReports() {
