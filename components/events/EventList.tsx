@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from "react";
 import EventCard from "@/components/events/EventCard";
+import { eventStatus } from "@/lib/event-time";
+import { useLiveClock } from "@/lib/use-live-clock";
 import { FoodEvent } from "@/types/event";
 
 type Filter = "NOW" | "TODAY" | "UPCOMING" | "ALL";
 
 type EventListProps = {
   events: FoodEvent[];
+  initialNow: number;
 };
 
 const FILTERS: {
@@ -20,7 +23,7 @@ const FILTERS: {
   { value: "ALL", label: "All" },
 ];
 
-function isSameOttawaDay(dateString: string) {
+function isSameOttawaDay(dateString: string, now: number) {
   const eventDate = new Date(dateString);
 
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -32,49 +35,58 @@ function isSameOttawaDay(dateString: string) {
 
   return (
     formatter.format(eventDate) ===
-    formatter.format(new Date())
+    formatter.format(now)
   );
-}
-
-function isHappeningNow(event: FoodEvent) {
-  const now = new Date();
-  const start = new Date(event.start_time);
-  const end = event.end_time
-    ? new Date(event.end_time)
-    : null;
-
-  return now >= start && (!end || now <= end);
-}
-
-function isUpcoming(event: FoodEvent) {
-  return new Date(event.start_time) > new Date();
 }
 
 export default function EventList({
   events,
+  initialNow,
 }: EventListProps) {
+  const now = useLiveClock(initialNow);
+  const [history, setHistory] = useState<FoodEvent[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+
+  async function loadHistory() {
+    setLoadingHistory(true);
+    setHistoryError(false);
+    try {
+      const response = await fetch(`/api/events?history=${historyPage}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load event history");
+      const page = (await response.json()) as { events: FoodEvent[]; hasMore: boolean };
+      setHistory((previous) => [...new Map([...previous, ...page.events].map((event) => [event.id, event])).values()]);
+      setHistoryPage(historyPage + 1);
+      setHasMore(page.hasMore);
+    } catch {
+      setHistoryError(true);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
   const [filter, setFilter] =
     useState<Filter>("NOW");
 
   const filteredEvents = useMemo(() => {
+    if (filter === "ALL") return [...events, ...history.filter((past) => !events.some((event) => event.id === past.id))];
     return events.filter((event) => {
       switch (filter) {
         case "NOW":
-          return isHappeningNow(event);
+          return eventStatus(event.start_time, event.end_time, now) === "HAPPENING_NOW";
 
         case "TODAY":
           return isSameOttawaDay(
-            event.start_time,
+            event.start_time, now,
           );
 
         case "UPCOMING":
-          return isUpcoming(event);
+          return Date.parse(event.start_time) > now;
 
-        case "ALL":
-          return true;
       }
     });
-  }, [events, filter]);
+  }, [events, filter, history, now]);
 
   return (
     <div className="mt-7">
@@ -119,8 +131,18 @@ export default function EventList({
             <EventCard
               key={event.id}
               event={event}
+              now={now}
             />
           ))}
+        </div>
+      )}
+      {filter === "ALL" && hasMore && (
+        <div className="mt-4">
+          <button type="button" onClick={loadHistory} disabled={loadingHistory}
+            className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 disabled:opacity-50">
+            {loadingHistory ? "Loading..." : "Load older events"}
+          </button>
+          {historyError && <p role="alert" className="mt-2 text-sm text-red-300">Could not load older events. Try again.</p>}
         </div>
       )}
     </div>

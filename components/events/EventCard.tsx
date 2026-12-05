@@ -1,7 +1,9 @@
+import { eventStatus } from "@/lib/event-time";
 import { FoodEvent } from "@/types/event";
 
 type EventCardProps = {
   event: FoodEvent;
+  now: number;
 };
 
 function formatOttawaTime(dateString: string) {
@@ -13,23 +15,6 @@ function formatOttawaTime(dateString: string) {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(dateString));
-}
-
-function getEventStatus(
-  startTime: string,
-  endTime: string | null,
-) {
-  const now = new Date();
-  const start = new Date(startTime);
-  const end = endTime ? new Date(endTime) : null;
-
-  if (now < start) return "UPCOMING";
-
-  if (!end || now <= end) {
-    return "HAPPENING_NOW";
-  }
-
-  return "ENDED";
 }
 
 function statusLabel(status: string) {
@@ -69,11 +54,9 @@ function truncateDescription(
 
 export default function EventCard({
   event,
+  now,
 }: EventCardProps) {
-  const status = getEventStatus(
-    event.start_time,
-    event.end_time,
-  );
+  const status = eventStatus(event.start_time, event.end_time, now);
 
   return (
     <article className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 shadow-sm transition hover:border-zinc-700 hover:bg-zinc-900">
@@ -154,7 +137,7 @@ export default function EventCard({
             rel="noreferrer"
             className="text-sm font-medium text-red-400 transition hover:text-red-300"
           >
-            View source →
+            {event.registration_required ? "Registration details →" : "View source →"}
           </a>
         )}
       </div>

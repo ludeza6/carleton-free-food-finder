@@ -1,6 +1,7 @@
 import { notifyPendingEvents } from "@/lib/notifications/notify-events";
 import { collectAllEventSources } from "../collect-all";
 import { deduplicateEvents, isCrossSourceDuplicate } from "../deduplication";
+import { requiresRegistration } from "../registration";
 import type { CollectedEvent } from "../types";
 import { classifyFoodEvent } from "../food-detector";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -47,7 +48,7 @@ export async function ingestCarletonFoodEvents(collect = collectAllEventSources)
     food_type: classification.foodType,
 
     is_free: classification.isFree,
-    registration_required: false,
+    registration_required: event.registrationRequired === true || requiresRegistration(event.description),
 
     source_name: event.sourceName,
     source_url: event.sourceUrl,

@@ -1,4 +1,5 @@
 import type { CollectedEvent, EventSource } from "../../types";
+import { eventEndTime } from "../../../lib/event-time";
 import { renderedHtmlToText } from "../../html-text";
 
 const torontoFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -74,12 +75,16 @@ export function parseCalendarEvent(value: unknown, sourceName: string): {
     : text(item.cu_event_meeting_address_full) ??
       text(record(item.cu_event_meeting_address_full).address);
 
+  const registrationUrl = text(record(item.cu_event_registration).url);
+  const hasRegistrationLink = registrationUrl !== null && /^https?:\/\//i.test(registrationUrl);
+
   return {
     id: item.id as number,
     event: {
       title: renderedHtmlToText(title), description: null,
       startTime, endTime, building,
       room: inPerson ? text(item.cu_event_meeting_room) : null,
+      ...(hasRegistrationLink ? { registrationRequired: true } : {}),
       sourceName, sourceUrl: sourceUrl.href,
     },
   };
@@ -145,8 +150,7 @@ export function createCalendarSource(
         try {
           const parsed = parseCalendarEvent(item, sourceName);
           validEntries++;
-          const end = parsed.event.endTime
-            ? Date.parse(parsed.event.endTime) : Date.parse(parsed.event.startTime);
+          const end = eventEndTime(parsed.event.startTime, parsed.event.endTime);
           if (end >= now) upcoming.set(parsed.id, parsed);
         } catch (error) {
           console.warn(`${sourceName}: skipped invalid calendar entry`, record(item).id, error);

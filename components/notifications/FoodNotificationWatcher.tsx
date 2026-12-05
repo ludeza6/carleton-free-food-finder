@@ -3,17 +3,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
+import type { FoodReport } from "@/types/report";
+
 type EventItem = {
   id: number;
   title: string;
-  building: string;
-  start_time: string;
-  end_time: string | null;
-};
-
-type ReportItem = {
-  id: number;
-  food_type: string;
   building: string;
 };
 
@@ -37,12 +31,16 @@ function getStoredIds(key: string): number[] {
 
 export default function FoodNotificationWatcher() {
   const initialized = useRef(false);
+  const previousReports = useRef<string | null>(null);
+  const checking = useRef(false);
   const router = useRouter();
 
   const checkForFood = useCallback(async () => {
+    if (checking.current) return;
+    checking.current = true;
     try {
-      const [eventsResponse, reportsResponse] =
-        await Promise.all([
+      const [eventsResult, reportsResult] =
+        await Promise.allSettled([
           fetch("/api/events", {
             cache: "no-store",
           }),
@@ -51,29 +49,20 @@ export default function FoodNotificationWatcher() {
           }),
         ]);
 
-      if (!eventsResponse.ok || !reportsResponse.ok) {
-        return;
-      }
+      const reports = reportsResult.status === "fulfilled" && reportsResult.value.ok
+        ? (await reportsResult.value.json()) as FoodReport[] : null;
+      const reportSnapshot = reports === null ? null : JSON.stringify(
+        reports.map((report) => [
+          report.id, report.status, report.expires_at, report.still_here_count,
+          report.gone_count, report.last_confirmed_at,
+        ]).sort((a, b) => Number(a[0]) - Number(b[0])),
+      );
+      const reportsChanged = reportSnapshot !== null && previousReports.current !== reportSnapshot;
+      if (reportSnapshot !== null) previousReports.current = reportSnapshot;
+      if (reportsChanged) router.refresh();
+      if (eventsResult.status !== "fulfilled" || !eventsResult.value.ok || reports === null) return;
 
-      const allEvents =
-        (await eventsResponse.json()) as EventItem[];
-
-      const now = Date.now();
-
-      const events = allEvents.filter((event) => {
-        const start = new Date(
-          event.start_time,
-        ).getTime();
-
-        const end = event.end_time
-          ? new Date(event.end_time).getTime()
-          : start + 2 * 60 * 60 * 1000;
-
-        return end >= now;
-      });
-
-      const reports =
-        (await reportsResponse.json()) as ReportItem[];
+      const events = (await eventsResult.value.json()) as EventItem[];
 
       const currentEventIds = events.map(
         (event) => event.id,
@@ -130,7 +119,7 @@ export default function FoodNotificationWatcher() {
           !storedReportIds.includes(report.id),
       );
 
-      if (Notification.permission === "granted") {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         for (const event of newEvents) {
           new Notification(
             `Free food: ${event.title}`,
@@ -151,7 +140,7 @@ export default function FoodNotificationWatcher() {
 
       }
 
-      if (newEvents.length > 0 || newReports.length > 0) {
+      if (newEvents.length > 0 && !reportsChanged) {
         router.refresh();
       }
 
@@ -169,6 +158,8 @@ export default function FoodNotificationWatcher() {
         "Failed to check for food notifications",
         error,
       );
+    } finally {
+      checking.current = false;
     }
   }, [router]);
 

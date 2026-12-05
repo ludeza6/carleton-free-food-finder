@@ -5,6 +5,7 @@ export type CollectedEvent = {
   endTime: string | null;
   building: string | null;
   room: string | null;
+  registrationRequired?: boolean;
   sourceName: string;
   sourceUrl: string;
 };

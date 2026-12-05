@@ -1,4 +1,5 @@
 import type { CollectedEvent } from "./types";
+import { requiresRegistration } from "./registration";
 import { renderedHtmlToText } from "./html-text";
 
 // Exact URLs match the database uniqueness constraint. Preserve the existing
@@ -73,7 +74,12 @@ export function isCrossSourceDuplicate(a: EventIdentity, b: EventIdentity): bool
 export function deduplicateCarletonEvents(events: readonly CollectedEvent[]): CollectedEvent[] {
   const unique: CollectedEvent[] = [];
   for (const event of deduplicateEventsBySourceUrl(events)) {
-    if (!unique.some((prior) => isCrossSourceDuplicate(prior, event))) unique.push(event);
+    const index = unique.findIndex((prior) => isCrossSourceDuplicate(prior, event));
+    if (index === -1) {
+      unique.push(event);
+    } else if (event.registrationRequired || requiresRegistration(event.description)) {
+      unique[index] = { ...unique[index], registrationRequired: true };
+    }
   }
   return unique;
 }

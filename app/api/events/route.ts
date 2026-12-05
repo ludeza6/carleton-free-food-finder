@@ -1,45 +1,24 @@
 import { createClient } from "@/lib/supabase/server";
-import { prepareFoodEvents } from "@/lib/food-events";
-import { NextResponse } from "next/server";
+import { loadFoodEvents } from "@/lib/event-queries";
+import { eventEndTime } from "@/lib/event-time";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET() {
-  const supabase = await createClient();
-  const now = new Date();
-  // Match the notification watcher: assume two hours when no end time exists.
-  const fallbackStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-
-  const { data: events, error } = await supabase
-    .from("food_events")
-    .select(
-      `
-      id,
-      title,
-      description,
-      start_time,
-      end_time,
-      building,
-      room,
-      latitude,
-      longitude,
-      food_type,
-      is_free,
-      registration_required,
-      source_name,
-      source_url,
-      confidence
-      `,
-    )
-    .or(
-      `start_time.gte.${now.toISOString()},end_time.gte.${now.toISOString()},and(end_time.is.null,start_time.gte.${fallbackStart.toISOString()})`,
-    )
-    .order("start_time", { ascending: true });
-
-  if (error) {
-    return NextResponse.json(
-      { error: "Failed to load food events" },
-      { status: 500 },
-    );
+export async function GET(request: NextRequest) {
+  const page = request.nextUrl.searchParams.get("history");
+  if (page !== null && (!/^\d{1,5}$/.test(page))) {
+    return NextResponse.json({ error: "Invalid history page" }, { status: 400 });
   }
 
-  return NextResponse.json(prepareFoodEvents(events ?? []));
+  const supabase = await createClient();
+  const now = Date.now();
+  try {
+    const result = await loadFoodEvents(supabase, now, page === null ? undefined : Number(page));
+    if (page !== null) return NextResponse.json(result);
+    return NextResponse.json(result.events.filter((event) =>
+      eventEndTime(event.start_time, event.end_time) >= now,
+    ));
+  } catch (error) {
+    console.error("Failed to load food events:", error);
+    return NextResponse.json({ error: "Failed to load food events" }, { status: 500 });
+  }
 }

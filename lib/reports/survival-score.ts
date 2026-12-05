@@ -20,9 +20,9 @@ function quantityBase(quantity: FoodReport["quantity"]) {
 
 export function calculateSurvivalScore(
   report: FoodReport,
+  now = Date.now(),
 ): SurvivalScore {
   const createdAt = new Date(report.created_at).getTime();
-  const now = Date.now();
 
   const ageMinutes = Math.max(
     0,

@@ -1,10 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { prepareFoodEvents } from "@/lib/food-events";
-import { FoodEvent } from "@/types/event";
+import { loadFoodEvents } from "@/lib/event-queries";
 import { Suspense } from "react";
 import EventList from "@/components/events/EventList";
 import ReportForm from "@/components/reports/ReportForm";
-import ReportCard from "@/components/reports/ReportCard";
+import ReportList from "@/components/reports/ReportList";
 import { FoodReport } from "@/types/report";
 import NotificationButton from "@/components/notifications/NotificationButton";
 import FoodNotificationWatcher from "@/components/notifications/FoodNotificationWatcher";
@@ -12,31 +11,12 @@ import FoodNotificationWatcher from "@/components/notifications/FoodNotification
 async function FoodEvents() {
   const supabase = await createClient();
 
-  const { data: events, error } = await supabase
-    .from("food_events")
-    .select(
-      `
-      id,
-      title,
-      description,
-      start_time,
-      end_time,
-      building,
-      room,
-      latitude,
-      longitude,
-      food_type,
-      is_free,
-      registration_required,
-      source_name,
-      source_url,
-      confidence
-      `,
-    )
-    .order("start_time", { ascending: true });
-
-  if (error) {
+  const now = new Date().getTime();
+  const result = await loadFoodEvents(supabase, now).catch((error: unknown) => {
     console.error("Failed to load food events:", error);
+    return null;
+  });
+  if (!result) {
 
     return (
       <div className="rounded-2xl border border-red-500/20 bg-red-500/5 px-6 py-8">
@@ -50,18 +30,18 @@ async function FoodEvents() {
       </div>
     );
   }
-
-  return <EventList events={prepareFoodEvents((events ?? []) as FoodEvent[])} />;
+  return <EventList events={result.events} initialNow={now} />;
 }
 
 async function CommunityReports() {
   const supabase = await createClient();
 
+  const now = new Date();
   const { data: reports, error } = await supabase
     .from("food_reports")
     .select("*")
     .eq("status", "active")
-    .gt("expires_at", new Date().toISOString())
+    .gt("expires_at", now.toISOString())
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -76,32 +56,7 @@ async function CommunityReports() {
     );
   }
 
-  const foodReports = (reports ?? []) as FoodReport[];
-
-  if (foodReports.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 px-6 py-10 text-center">
-        <p className="font-medium text-zinc-300">
-          No active sightings right now
-        </p>
-
-        <p className="mt-2 text-sm text-zinc-500">
-          Spot some free food? Be the first to report it.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {foodReports.map((report) => (
-        <ReportCard
-          key={report.id}
-          report={report}
-        />
-      ))}
-    </div>
-  );
+  return <ReportList reports={(reports ?? []) as FoodReport[]} initialNow={now.getTime()} />;
 }
 
 export default function Home() {

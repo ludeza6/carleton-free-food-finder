@@ -24,6 +24,7 @@ test("SEO is registered and its public fixtures populate every collected field",
     title: "Campus to Community – Post Panda Cleanup", description: null,
     startTime: "2026-10-05T13:00:00.000Z", endTime: "2026-10-05T16:00:00.000Z",
     building: "1005 Bank St, Ottawa, ON K1S 3W7, Canada", room: null,
+    registrationRequired: true,
     sourceName: STUDENT_EXPERIENCE_SOURCE_NAME, sourceUrl: item.link,
   });
   assert.match(events[0].description!, /Gloves and garbage pickers will be available/);

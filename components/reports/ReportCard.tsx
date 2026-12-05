@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import {
   useState,
 } from "react";
@@ -76,14 +78,14 @@ function formatReportTime(
 }
 
 export default function ReportCard({
-  report,
+  report: currentReport,
+  now,
 }: {
   report: FoodReport;
+  now: number;
 }) {
-  const [
-    currentReport,
-    setCurrentReport,
-  ] = useState(report);
+  const router = useRouter();
+  const [voteError, setVoteError] = useState(false);
 
   const [
     submitting,
@@ -97,14 +99,14 @@ export default function ReportCard({
 
   return (
     localStorage.getItem(
-      `cf3-report-vote-${report.id}`,
+      `cf3-report-vote-${currentReport.id}`,
     ) === "true"
   );
 });
 
   const survival =
     calculateSurvivalScore(
-      currentReport,
+      currentReport, now,
     );
 
   async function confirmFood(
@@ -117,46 +119,24 @@ export default function ReportCard({
     }
 
     setSubmitting(true);
-
-    const response = await fetch(
-      `/api/reports/${currentReport.id}/confirm`,
-      {
+    setVoteError(false);
+    try {
+      const response = await fetch(`/api/reports/${currentReport.id}/confirm`, {
         method: "POST",
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          vote,
-        }),
-      },
-    );
-
-    if (!response.ok) {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vote }),
+      });
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 409) router.refresh();
+        throw new Error("Could not confirm report");
+      }
+      setVoted(true);
+      router.refresh();
+      localStorage.setItem(`cf3-report-vote-${currentReport.id}`, "true");
+    } catch {
+      setVoteError(true);
+    } finally {
       setSubmitting(false);
-      return;
-    }
-
-    const updatedReport =
-      (await response.json()) as FoodReport;
-
-    setCurrentReport(
-      updatedReport,
-    );
-
-    localStorage.setItem(
-      `cf3-report-vote-${currentReport.id}`,
-      "true",
-    );
-
-    setVoted(true);
-    setSubmitting(false);
-
-    if (
-      updatedReport.status ===
-      "gone"
-    ) {
-      window.location.reload();
     }
   }
 
@@ -281,6 +261,7 @@ export default function ReportCard({
         </button>
       </div>
 
+      {voteError && !voted && <p role="alert" className="mt-3 text-sm text-red-300">Could not confirm this report. Try again.</p>}
       {voted && (
         <p className="mt-3 text-xs text-zinc-500">
           Thanks for confirming
