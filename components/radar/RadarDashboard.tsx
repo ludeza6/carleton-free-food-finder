@@ -2,18 +2,18 @@
 
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
-import { Close, ListBox, MapPin, Plus, Radio, Trophy } from "pixelarticons/react";
+import { Close, ListBox, MapPin, Plus, Radio, Chart } from "pixelarticons/react";
 import EventList from "@/components/events/EventList";
 import ReportCard from "@/components/reports/ReportCard";
 import ReportForm from "@/components/reports/ReportForm";
 import NotificationButton from "@/components/notifications/NotificationButton";
 import { isActiveReport } from "@/lib/reports/active";
+import { normalizeLocation } from "@/lib/event-series";
+import { eventEndTime } from "@/lib/event-time";
 import { useLiveClock } from "@/lib/use-live-clock";
 import type { FoodEvent } from "@/types/event";
 import type { FoodReport } from "@/types/report";
 import { cleanFeedText } from "./PixelFoodSprites";
-
-const buildingKey = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-CA");
 
 export default function RadarDashboard({ events, reports, initialNow }: {
   events: FoodEvent[] | null; reports: FoodReport[] | null; initialNow: number;
@@ -28,18 +28,26 @@ export default function RadarDashboard({ events, reports, initialNow }: {
   const active = (reports ?? []).filter((report) => isActiveReport(report, now) && !gone.some((item) => item.id === report.id));
   const buildings = new Map<string, string>();
   const hotspots = new Map<string, number>();
+  const totals = new Map<string, number>();
   for (const record of [...active, ...(events ?? [])]) {
-    const key = buildingKey(record.building);
+    const key = normalizeLocation(record.building);
     if (key && key !== "location tbd") buildings.set(key, cleanFeedText(record.building));
   }
   for (const report of active) {
-    const key = buildingKey(report.building);
+    const key = normalizeLocation(report.building);
     if (buildings.get(key)) hotspots.set(key, (hotspots.get(key) ?? 0) + 1);
   }
+  for (const record of [...active, ...(events ?? []).filter((event) =>
+    event.is_free && eventEndTime(event.start_time, event.end_time) >= now)]) {
+    const key = normalizeLocation(record.building);
+    if (buildings.get(key)) totals.set(key, (totals.get(key) ?? 0) + 1);
+  }
+  const leaderboard = [...totals].sort(([a, countA], [b, countB]) =>
+    countB - countA || a.localeCompare(b)).slice(0, 4);
   const choices = [...buildings].filter(([, label]) => label).sort((a, b) => a[1].localeCompare(b[1]));
   const building = buildings.get(selectedBuilding) ? selectedBuilding : "";
   const ranked = [...hotspots].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const matches = (record: FoodReport) => !building || buildingKey(record.building) === building;
+  const matches = (record: FoodReport) => !building || normalizeLocation(record.building) === building;
   const visible = active.filter(matches);
   const recentlyGone = [...new Map([...(reports ?? []).filter((report) => report.status === "gone"), ...gone]
     .map((report) => [report.id, report])).values()].filter((item) => Date.parse(item.expires_at) > now && matches(item));
@@ -122,12 +130,24 @@ export default function RadarDashboard({ events, reports, initialNow }: {
                 </button>)}
               </div>
             </section>
-            <section><h2><Radio width={18} height={18} aria-hidden="true" /> Campus hotspots</h2>
-              {ranked.length ? <ol className="radar-hotspots">{ranked.map(([key, count]) =>
+            {ranked.length > 0 && <section><h2><Radio width={18} height={18} aria-hidden="true" /> Campus hotspots</h2>
+              <ol className="radar-hotspots">{ranked.map(([key, count]) =>
                 <li key={key}><button type="button" onClick={() => setBuilding(key)}><span>{buildings.get(key)}</span><b>{String(count).padStart(2, "0")}</b></button></li>
-              )}</ol> : <p>No live hotspots yet.</p>}
-            </section>
-            <section><h2><Trophy width={18} height={18} aria-hidden="true" /> Top food scouts</h2><p>Sightings are anonymous.</p></section>
+              )}</ol>
+            </section>}
+            {leaderboard.length > 0 && <section>
+              <h2><Chart width={18} height={18} aria-hidden="true" /> Building leaderboard</h2>
+              <ol className="radar-leaderboard">
+                {leaderboard.map(([key, count]) => <li key={key}>
+                  <button type="button" aria-pressed={building === key} onClick={() => setBuilding(key)}>
+                    <span>{buildings.get(key)}</span><b>{String(count).padStart(2, "0")}</b>
+                    <span className="radar-leader-track" aria-hidden="true">
+                      <span style={{ width: `${count / leaderboard[0][1] * 100}%` }} />
+                    </span>
+                  </button>
+                </li>)}
+              </ol>
+            </section>}
           </aside>
         </div>
 

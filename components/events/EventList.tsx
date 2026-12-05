@@ -6,6 +6,8 @@ import { ChevronDown } from "pixelarticons/react";
 import { eventStatus } from "@/lib/event-time";
 import type { FoodEvent } from "@/types/event";
 import EventCard from "./EventCard";
+import { groupUpcomingEvents, normalizeLocation } from "@/lib/event-series";
+import { cleanFeedText } from "@/components/radar/PixelFoodSprites";
 
 const filters = ["Now", "Today", "Upcoming", "All"] as const;
 const ottawaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", dateStyle: "short" });
@@ -40,12 +42,14 @@ export default function EventList({ events, now, building }: { events: FoodEvent
     ? [...new Map([...history, ...events].map((event) => [event.id, event])).values()].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
     : events;
   const visible = candidates.filter((event) => {
-    if (building && event.building.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-CA") !== building) return false;
+    if (building && normalizeLocation(event.building) !== building) return false;
     if (filter === "Now") return eventStatus(event.start_time, event.end_time, now) === "HAPPENING_NOW";
     if (filter === "Today") return ottawaDay.format(new Date(event.start_time)) === today;
     if (filter === "Upcoming") return Date.parse(event.start_time) > now;
     return true;
   });
+
+  const groups = groupUpcomingEvents(visible, now, cleanFeedText);
 
   return <>
     <div className="radar-tabs" role="group" aria-label="Event time">
@@ -56,9 +60,9 @@ export default function EventList({ events, now, building }: { events: FoodEvent
     </div>
     {visible.length === 0 && <p className="radar-empty">No {filter === "Upcoming" ? "upcoming " : ""}events{building ? " in this building" : ""}{filter === "Now" ? " right now" : filter === "Today" ? " today" : ""}.</p>}
     <div className="radar-feed" key={`${filter}:${building}`}>
-      {visible.map((event, index) => <motion.div key={event.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+      {groups.map(({ key, occurrences }, index) => <motion.div key={key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 420, damping: 32, delay: Math.min(index, 10) * 0.03 }}>
-        <EventCard event={event} now={now} />
+        <EventCard occurrences={occurrences} now={now} />
       </motion.div>)}
     </div>
     {filter === "All" && hasMore && <button type="button" className="radar-control radar-history" onClick={loadHistory} disabled={loading}>

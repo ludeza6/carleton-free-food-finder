@@ -252,3 +252,20 @@
   .radar *, .radar *::before, .radar *::after { animation: none !important; transition: none !important; }
   .radar .pixel-burst { display: none; }
 }
+
+.radar-dates { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.radar-dates button {
+  min-height: 28px; max-width: 100%; padding: 3px 5px; border: 1px solid var(--edge);
+  border-radius: 4px; color: var(--muted); font: 10px/1.4 var(--mono); text-transform: uppercase;
+}
+.radar-dates button:hover, .radar-dates button[aria-pressed=true] {
+  color: var(--cyan); border-color: #2b5265; background: #132832;
+}
+.radar-leaderboard button {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px; padding: 7px 0; text-align: left; overflow-wrap: anywhere;
+  color: var(--muted); font: 11px/1.4 var(--mono); text-transform: uppercase;
+}
+.radar-leaderboard button:hover, .radar-leaderboard button[aria-pressed=true], .radar-leaderboard b { color: var(--cyan); }
+.radar-leader-track { grid-column: 1 / -1; height: 3px; background: var(--edge); }
+.radar-leader-track span { display: block; height: 100%; background: #2b758d; }
