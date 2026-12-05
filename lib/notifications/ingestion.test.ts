@@ -18,6 +18,10 @@ test("SEO and GO-ISSO free food flows through ingestion and alerts; stored cross
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     if (url.hostname === "students.carleton.ca") return Response.json([]);
+    if (url.hostname === "public.api.bsky.app") return Response.json({ feed: [] });
+    if (url.hostname === "sprott.carleton.ca") return Response.json({ pagination: { total: 0 }, posts: [] });
+    if (url.hostname === "ccss.carleton.ca") return new Response('<a href="/events/2026-2027/2026-10-21-halloween-social/">Archive</a>');
+    if (url.hostname === "calendar.google.com") return new Response("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n");
     if (url.hostname === "carleton.ca") {
       if (url.pathname.endsWith("/cu-calendar")) {
         const item = url.pathname.startsWith("/seo/") ? seo.posts[0]

@@ -57,3 +57,4 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           CF3_ALERT_EMAIL: ${{ secrets.CF3_ALERT_EMAIL }}
           CF3_FROM_EMAIL: ${{ secrets.CF3_FROM_EMAIL }}
+          CSES_ICAL_URL: ${{ vars.CSES_ICAL_URL }}

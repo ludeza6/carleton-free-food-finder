@@ -59,13 +59,20 @@ export function isCrossSourceDuplicate(a: EventIdentity, b: EventIdentity): bool
     [a, b].every((event) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(event.startTime) &&
       Number.isFinite(Date.parse(event.startTime)));
   if (!comparable) return false;
+  const breakfast = [a, b].some((event) => event.sourceName === "Carleton CUSA Breakfast Club");
+  const titleForMatch = (event: EventIdentity) => {
+    const title = normalizeEventTitle(event.title, event.sourceName);
+    return breakfast
+      ? title.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "")
+      : title;
+  };
 
   // Official calendars sometimes give only the campus while another names the building.
   const campusOnly = a.sourceName.startsWith("Carleton ") && b.sourceName.startsWith("Carleton ") &&
     (hasCampusOnlyLocation(a.building) || hasCampusOnlyLocation(b.building));
   const fingerprint = (event: EventIdentity) => createEventFingerprint({
     ...event,
-    title: normalizeEventTitle(event.title, event.sourceName),
+    title: titleForMatch(event),
     building: campusOnly ? null : event.building,
   });
   return fingerprint(a) === fingerprint(b);

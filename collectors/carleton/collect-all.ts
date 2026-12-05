@@ -5,6 +5,9 @@ import { engineeringDesignSource } from "./sources/engineering-design";
 
 import { goIssoSource } from "./sources/go-isso";
 import { studentExperienceSource } from "./sources/student-experience";
+import { createCcssSource } from "./sources/ccss";
+import { createCsesSource, cusaBreakfastSource } from "./sources/ical-calendar";
+import { sprottSource } from "./sources/sprott";
 
 // Register additional independent Carleton sources here.
 export const carletonSources: readonly EventSource[] = [
@@ -12,10 +15,19 @@ export const carletonSources: readonly EventSource[] = [
   engineeringDesignSource,
   studentExperienceSource,
   goIssoSource,
+  sprottSource,
+  createCcssSource(),
+  cusaBreakfastSource,
 ];
 
+export function configuredCarletonSources(): readonly EventSource[] {
+  const csesFeed = process.env.CSES_ICAL_URL?.trim();
+  return csesFeed ? [...carletonSources, createCsesSource(csesFeed)] : carletonSources;
+}
+
 export async function collectAllCarletonEvents(
-  sources: readonly EventSource[] = carletonSources,
+  sources: readonly EventSource[] = configuredCarletonSources(),
+  { deduplicate = true } = {},
 ): Promise<CollectedEvent[]> {
   if (sources.length === 0) {
     return [];
@@ -44,5 +56,5 @@ export async function collectAllCarletonEvents(
     throw new Error("All Carleton event sources failed. No ingestion performed.");
   }
 
-  return deduplicateCarletonEvents(events);
+  return deduplicate ? deduplicateCarletonEvents(events) : events;
 }
